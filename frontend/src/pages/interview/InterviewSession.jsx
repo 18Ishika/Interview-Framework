@@ -16,6 +16,8 @@ import WelcomeIntro from "../../components/interview-room/WelcomeIntro";
 
 import "../../styles/virtual-interview.css";
 import "./InterviewSession.css";
+import usePostureCoach from "../../hooks/usePostureCoach";
+import CoachAlerts from "../../components/interview/CoachAlerts";
 
 // Types text out one character at a time, only once `enabled` is true
 function useTypewriter(text, speed = 55, enabled = true) {
@@ -333,6 +335,7 @@ export default function InterviewSession() {
   const stopAnswerRef = useRef(null);
   const answeringRef = useRef(false);
   const exitingRef = useRef(false);
+  const alerts = usePostureCoach(videoRef, introDone && phase === "question");
 
   const {
     videoStream,
@@ -665,6 +668,7 @@ export default function InterviewSession() {
           </span>
         )}
       </div>
+      <CoachAlerts alerts={alerts} />
 
       {/* Error messages */}
       {(error || videoError) && (
