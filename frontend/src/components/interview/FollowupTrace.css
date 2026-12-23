@@ -1,0 +1,132 @@
+.fut {
+  position: fixed;
+  top: 20px;
+  left: 20px;
+  z-index: 5;
+  width: 260px;
+  max-height: 46vh;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--color-bg-secondary);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-md);
+}
+
+.fut-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+
+.fut-head h3 {
+  font-size: 15px;
+}
+
+.fut-depth {
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  background: var(--color-gold);
+  color: var(--color-evergreen);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.fut-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fut-step {
+  position: relative;
+  display: flex;
+  gap: 12px;
+  padding-bottom: 16px;
+}
+
+.fut-step:last-child {
+  padding-bottom: 0;
+}
+
+/* thread joining one question to the next */
+.fut-step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  left: 12px;
+  top: 26px;
+  bottom: 0;
+  width: 2px;
+  background: var(--color-secondary-dark);
+}
+
+.fut-node {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 2px solid var(--color-secondary-dark);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.fut-step.is-now .fut-node {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-evergreen);
+  box-shadow: 0 0 0 5px var(--color-primary-light);
+}
+
+.fut-body {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.fut-body strong {
+  font-size: 13px;
+  line-height: 26px;
+}
+
+.fut-body p {
+  font-size: 12px;
+}
+
+.fut-body blockquote {
+  margin: 0;
+  padding-left: 8px;
+  border-left: 3px solid var(--color-gold);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.fut-body mark {
+  padding: 0 4px;
+  border-radius: 4px;
+  background: var(--color-gold);
+  color: var(--color-evergreen);
+  font-weight: 700;
+}
+
+/* small screens: show only the current step */
+@media (max-width: 900px) {
+  .fut {
+    top: 10px;
+    left: 10px;
+    width: 200px;
+    max-height: 30vh;
+    padding: 12px;
+  }
+
+  .fut-step:not(.is-now) {
+    display: none;
+  }
+}

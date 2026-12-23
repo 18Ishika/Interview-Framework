@@ -87,11 +87,14 @@ def get_current_question(request, round_type: str) -> dict:
 
     return {
         'round_complete': False,
-        'question_number': index + 1,
-        'total_questions': len(questions),
+        'question_number': sum(1 for q in questions[:index + 1] if not q.get('followup_level')),
+        'total_questions': sum(1 for q in questions if not q.get('followup_level')),
+        'followup_level': current.get('followup_level', 0),
         'question': current['question'],
         'topic': current['topic'],
-        'concept': current['concept']
+        'concept': current['concept'],
+        'followup_trigger': current.get('trigger', ''),
+        'followup_heard': current.get('heard', ''),
     }
 
 

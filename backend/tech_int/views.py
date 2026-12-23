@@ -8,6 +8,7 @@ from django.http import HttpResponse
 from users.authentication import ClerkAuthentication
 from interview_sessions.models import Session, TechnicalRound, HrRound
 from django.utils import timezone
+from qna_service.followup import followup_from_audio
 import uuid
 from interview_sessions.services.cloudinary_service import CloudinaryService
 from qna_service.services import (
@@ -134,6 +135,8 @@ def evaluate_answer_view(request):
             return Response({"error": "No session active"}, status=400)
 
         current_question = get_current_question(request, "tech")
+
+        followup_from_audio(request, "tech", audio_file)
 
         audio_url = CloudinaryService.upload_audio(audio_file, request.user.id, session_id_str, "technical")
 

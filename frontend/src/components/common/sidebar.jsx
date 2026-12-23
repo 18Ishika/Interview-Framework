@@ -60,7 +60,7 @@ export default function Sidebar({ collapsed, onToggle }) {
           <Logo />
           {!collapsed && (
             <span className="sidebar__logo-text">
-              Interview<span className="sidebar__logo-iq"> IQ</span>
+              Interview<span className="sidebar__logo-iq"> Saarthi</span>
             </span>
           )}
         </div>

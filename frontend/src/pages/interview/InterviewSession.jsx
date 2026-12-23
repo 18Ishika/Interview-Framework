@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 import { useCandidateAvatar } from "../../utils/candidateAvatar";
+import FollowupTrace from "../../components/interview/FollowupTrace";
 import {
   startInterview,
   evaluateAnswer,
@@ -145,6 +146,24 @@ function useAutoFullscreen() {
   }, []);
 }
 
+// Live transcript shows only the latest few words so the box stays small
+const MAX_WORDS = 7;
+
+function tailWords(finalText, interimText) {
+  const split = (t) => t.trim().split(/\s+/).filter(Boolean);
+  const done = split(finalText);
+  const live = split(interimText);
+  const all = [...done, ...live];
+  const shown = all.slice(-MAX_WORDS);
+  const doneCount = Math.max(0, shown.length - live.length);
+
+  return {
+    final: shown.slice(0, doneCount).join(" "),
+    interim: shown.slice(doneCount).join(" "),
+    cut: all.length > MAX_WORDS,
+  };
+}
+
 function QuestionPanel({
   question,
   textGo,
@@ -161,6 +180,7 @@ function QuestionPanel({
 
   const { typed, done } = useTypewriter(question.question, 55, textGo);
   const speech = useSpeechToText();
+  const tail = tailWords(speech.transcript, speech.interim);
 
   const startRec = async () => {
     try {
@@ -228,8 +248,9 @@ function QuestionPanel({
         <div className="irs-transcript">
           <span className="irs-transcript__label">Your answer</span>
           <p>
-            {speech.transcript}
-            <span className="irs-transcript__interim">{speech.interim}</span>
+            {tail.cut && "… "}
+            {tail.final}{" "}
+            <span className="irs-transcript__interim">{tail.interim}</span>
           </p>
         </div>
       )}
@@ -644,11 +665,11 @@ export default function InterviewSession() {
       {/* Full-screen 3D interview room */}
       <div className="irs-room">
         <InterviewRoom
-        motionEnabled
-        speaking={speaking}
-        candidateSpeaking={userSpeaking}
-        candidateAvatarUrl={candidateAvatarUrl}
-      />
+          motionEnabled
+          speaking={speaking}
+          candidateSpeaking={userSpeaking}
+          candidateAvatarUrl={candidateAvatarUrl}
+        />
       </div>
 
       {/* Live camera preview */}
@@ -693,10 +714,20 @@ export default function InterviewSession() {
         </div>
       )}
 
+      {/* Follow-up side card (no key, so the trail survives between follow-ups) */}
+      {phase === "question" && question && introDone && (
+        <FollowupTrace
+          level={question.followup_level}
+          trigger={question.followup_trigger}
+          heard={question.followup_heard}
+          concept={question.concept}
+        />
+      )}
+
       {/* Question panel */}
       {phase === "question" && question && introDone && (
         <QuestionPanel
-          key={question.question_number}
+          key={`${question.question_number}-${question.followup_level || 0}`}
           question={question}
           textGo={textGo}
           onSubmit={handleSubmit}

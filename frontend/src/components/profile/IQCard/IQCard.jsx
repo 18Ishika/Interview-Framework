@@ -23,7 +23,7 @@ const IQCard = ({ profileData }) => {
         <div className="iq-card-front">
           <div className="iq-profile-header-bg">
             <div className="iq-profile-id">{user.platform_id || 'ID: PENDING'}</div>
-            <div className="iq-brand-tag">Interview IQ</div>
+            <div className="iq-brand-tag">Interview </div>
             <div className="iq-profile-img-wrapper">
               <img 
                 src={user.profile_img_url || 'https://via.placeholder.com/150/3b3b3b/FFFFFF?text=User'} 

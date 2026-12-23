@@ -221,7 +221,7 @@ export default function PricingPage() {
           key: razorpayKey,
           amount: Math.round(orderData.amount * 100),
           currency: 'INR',
-          name: 'Interview IQ',
+          name: 'Interview Saarthi',
           description: `${plan.name} Subscription`,
           order_id: orderData.order_id,
           handler: async (response) => {
@@ -546,7 +546,7 @@ export default function PricingPage() {
                   <td><span className="comp-badge" style={{ background: 'var(--color-bg-tertiary)' }}>Advanced Metrics</span></td>
                 </tr>
                 <tr>
-                  <td>Interview IQ Credential Card</td>
+                  <td>Interview Saarthi Credential Card</td>
                   <td>Standard</td>
                   <td>Verified</td>
                   <td>Verified</td>

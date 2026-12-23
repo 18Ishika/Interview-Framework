@@ -76,7 +76,7 @@ export default function PublicCandidateProfile() {
             color: 'var(--color-text-muted)',
             fontWeight: 700,
           }}>
-            Interview IQ · Public Progress Profile
+            Interview Saarthi · Public Progress Profile
           </div>
           {candidateId && (
             <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 4 }}>
@@ -217,7 +217,7 @@ export default function PublicCandidateProfile() {
           color: 'var(--color-text-muted)',
           marginTop: 24,
         }}>
-          This is a shared read-only progress profile from Interview IQ.
+          This is a shared read-only progress profile from Interview Saarthi.
         </p>
       </div>
     </div>

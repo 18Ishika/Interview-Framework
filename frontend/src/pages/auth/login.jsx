@@ -77,7 +77,7 @@ export default function login() {
     <div className="auth-page">
       <div className="auth-right">
         <a href="/" className="auth-brand">
-          <span className="auth-brand-text">InterviewIQ</span>
+          <span className="auth-brand-text">Interview Saarthi</span>
         </a>
         <div className="auth-form-wrapper">
           <div className="auth-form-header">
