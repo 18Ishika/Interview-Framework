@@ -3,6 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "@clerk/clerk-react";
 import { useCandidateAvatar } from "../../utils/candidateAvatar";
+import FollowupTrace from "../../components/interview/FollowupTrace";
 import {
   startInterview,
   evaluateAnswer,
@@ -229,7 +230,11 @@ function QuestionPanel({
       {(recording || speech.transcript) && (
         <div className="irs-transcript">
           <span className="irs-transcript__label">Your answer</span>
-          <p>
+          {/* one line, always scrolled to the latest words */}
+          <p
+            className="irs-transcript__line"
+            ref={(el) => el && (el.scrollLeft = el.scrollWidth)}
+          >
             {speech.transcript}
             <span className="irs-transcript__interim">{speech.interim}</span>
           </p>
@@ -554,7 +559,8 @@ export default function InterviewSession() {
     // Unmount cleanup: always release camera/mic, even if user navigates away
     return () => {
       unmountedRef.current = true;
-      stopBgRef.current?.();
+      // submit/exit already stopped it; stopping again can queue a second assemble task
+      if (!exitingRef.current) stopBgRef.current?.();
       releaseMedia();
 
       // deferred so StrictMode's dev remount doesn't kick us out of fullscreen
@@ -647,11 +653,11 @@ export default function InterviewSession() {
       {/* Full-screen 3D interview room */}
       <div className="irs-room">
         <InterviewRoom
-        motionEnabled
-        speaking={speaking}
-        candidateSpeaking={userSpeaking}
-        candidateAvatarUrl={candidateAvatarUrl}
-      />
+          motionEnabled
+          speaking={speaking}
+          candidateSpeaking={userSpeaking}
+          candidateAvatarUrl={candidateAvatarUrl}
+        />
       </div>
 
       {/* Live camera preview */}
@@ -697,10 +703,19 @@ export default function InterviewSession() {
         </div>
       )}
 
+      {/* Follow-up side card (no key, so the trail survives between follow-ups) */}
+      {phase === "question" && question && introDone && (
+        <FollowupTrace
+          level={question.followup_level}
+          trigger={question.followup_trigger}
+          concept={question.concept}
+        />
+      )}
+
       {/* Question panel */}
       {phase === "question" && question && introDone && (
         <QuestionPanel
-          key={question.question_number}
+          key={`${question.question_number}-${question.followup_level || 0}`}
           question={question}
           textGo={textGo}
           onSubmit={handleSubmit}

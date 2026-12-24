@@ -62,7 +62,8 @@
 .is-result-num { font-size: 12px; font-weight: 700; color: var(--color-text-muted); min-width: 24px; }
 
 .is-error-banner { background: #fef2f2; border: 1px solid #fecaca; color: #dc2626; border-radius: var(--radius-md); padding: 12px 16px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center; font-size: 14px; }
-.is-error-close { background: none; border: none; cursor: pointer; color: #dc2626; font-size: 16px; }.is-question-actions { display: flex; gap: 10px; margin-bottom: 4px; }
+.is-error-close { background: none; border: none; cursor: pointer; color: #dc2626; font-size: 16px; }
+.is-question-actions { display: flex; gap: 10px; margin-bottom: 4px; }
 .is-btn-danger { background: transparent; color: var(--color-danger); border: 1px solid var(--color-danger); border-radius: var(--radius-md); padding: 8px 16px; font-size: 13px; font-weight: 600; font-family: var(--font-body); cursor: pointer; align-self: flex-start; }
 .is-btn-danger:hover { background: #fef2f2; }
 
@@ -117,3 +118,7 @@
   margin-bottom: 4px;
 }
 .irs-transcript__interim { opacity: 0.55; }
+
+/* wider question panel, single-line live transcript */
+.irs-page .irs-panel { width: min(960px, calc(100vw - 32px)); max-width: none; }
+.irs-transcript__line { margin: 0; white-space: nowrap; overflow: hidden; }

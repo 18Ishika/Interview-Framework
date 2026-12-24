@@ -147,7 +147,7 @@ const Navbar = () => {
         >
           <Logo />
           <span style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 18, letterSpacing: '-0.02em', color: 'var(--color-text-primary)' }}>
-            Interview<span style={{ color: 'var(--color-primary-mid)' }}> IQ</span>
+            Interview<span style={{ color: 'var(--color-primary-mid)' }}> Saarthi</span>
           </span>
         </button>
 

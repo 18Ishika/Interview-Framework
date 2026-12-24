@@ -12,6 +12,46 @@ from tech_int.services.groq_feedback import generate_final_feedback
 logger = logging.getLogger(__name__)
 from hr_int.services.hr_scoring import score_hr_answer
 
+
+def derive_followup_levels(results, max_followups=2):
+    """Infer followup_level when it wasn't saved.
+
+    A question with the same topic and concept as the one right before it is
+    treated as its follow-up. Returns True if levels were added.
+    """
+    if any("followup_level" in r for r in results):
+        return False
+    if not any(r.get("concept") for r in results):
+        return False
+    previous, level = None, 0
+    for r in results:
+        key = (r.get("topic"), r.get("concept"))
+        follows = bool(r.get("concept")) and key == previous and level < max_followups
+        level = level + 1 if follows else 0
+        r["followup_level"] = level
+        previous = key
+    return True
+
+
+def attach_followup_levels(report, results):
+    """Copy followup_level from the evaluated answers onto the report items.
+
+    Matches by question text, falling back to position when both lists have the
+    same length. Returns True if the report changed.
+    """
+    items = report.get("per_question_feedback") or []
+    by_text = {r.get("question"): r for r in results}
+    same_length = len(items) == len(results)
+    changed = False
+    for i, item in enumerate(items):
+        src = by_text.get(item.get("question")) or (results[i] if same_length else {})
+        level = src.get("followup_level")
+        if level is not None and item.get("followup_level") != level:
+            item["followup_level"] = level
+            changed = True
+    return changed
+
+
 @shared_task(bind=True, max_retries=2)
 def evaluate_single_answer_task(self, audio_url, question_context, round_type='tech'):
     temp_audio_path = None
@@ -53,6 +93,7 @@ def evaluate_single_answer_task(self, audio_url, question_context, round_type='t
         if temp_audio_path and os.path.exists(temp_audio_path):
             os.remove(temp_audio_path)
 
+
 @shared_task(bind=True, max_retries=2)
 def finalize_evaluation_chord_task(self, results, session_id, round_type):
     logger.info(f"[Celery] finalize_evaluation_chord_task for Session ID: {session_id}, round: {round_type}")
@@ -69,12 +110,14 @@ def finalize_evaluation_chord_task(self, results, session_id, round_type):
         # If we have valid results, generate a report
         if valid_results:
             logger.info("[Celery] Generating final report using Groq...")
+            derive_followup_levels(valid_results)
             report = generate_final_feedback(valid_results)
+            attach_followup_levels(report, valid_results)
         else:
             report = {"overall_rating": 0, "overall_summary": "Evaluation failed for all questions."}
 
         round_instance.questions_asked = valid_results
-        
+
         if round_type == 'tech':
             round_instance.ai_evaluation = report
             session.tech_status = "completed"
@@ -84,9 +127,9 @@ def finalize_evaluation_chord_task(self, results, session_id, round_type):
             # session.hr_status is completed by the video processing task OR here
             # But the plan specifies marking status completed independent of the other task
             session.hr_status = "completed"
-            
+
         round_instance.is_result_acknowledged = False
-        
+
         # Determine fields to save based on round_type
         if round_type == 'tech':
             round_instance.save(update_fields=["ai_evaluation", "questions_asked", "is_result_acknowledged"])
@@ -96,7 +139,7 @@ def finalize_evaluation_chord_task(self, results, session_id, round_type):
             session.save(update_fields=["hr_status"])
 
         logger.info(f"[Celery] Saved QnA evaluation and marked Session {session_id} {round_type}_status as completed.")
-        
+
         try:
             from users.utils.cache_utils import invalidate_user_caches
             invalidate_user_caches(session.user.id)
