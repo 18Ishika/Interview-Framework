@@ -23,6 +23,7 @@
 
 .ir-report {
   font-family: var(--ir-font);
+  font-size: 14px;
   color: var(--ir-text);
   background: var(--ir-surface);
   max-width: 880px;

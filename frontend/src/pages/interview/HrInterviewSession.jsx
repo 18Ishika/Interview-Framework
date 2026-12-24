@@ -9,6 +9,8 @@ import WelcomeIntro from "../../components/interview-room/WelcomeIntro";
 import "../../styles/virtual-interview.css";
 import "./InterviewSession.css";
 import { useCandidateAvatar } from "../../utils/candidateAvatar";
+import usePostureCoach from "../../hooks/usePostureCoach";
+import CoachAlerts from "../../components/interview/CoachAlerts";
 
 function stopWithTimeout(stop, message) {
   return new Promise((resolve, reject) => {
@@ -176,6 +178,7 @@ export default function HrInterviewSession() {
   const videoRef = useRef(null);
   const audioRef = useRef(null);
   const exitingRef = useRef(false);
+  const alerts = usePostureCoach(videoRef, introDone && phase === "question");
 
   const {
     videoStream,
@@ -367,6 +370,7 @@ export default function HrInterviewSession() {
         )}
         {isRecording && <span className="irs-camera__rec"><i /> REC</span>}
       </div>
+      <CoachAlerts alerts={alerts} />
 
       {(error || videoError) && (
         <div className="irs-error">
