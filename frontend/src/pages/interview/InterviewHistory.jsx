@@ -7,47 +7,103 @@ import { downloadReportAsPdf } from "../../utils/exportReportPdf";
 import ReportPreviewModal from "../../components/report/ReportPreviewModal";
 import InterviewReport from "./InterviewReport";
 import "./InterviewSession.css";
+import "./InterviewHistory.css";
 
 const HIDDEN_PDF_ROOT_ID = "pdf-export-hidden-root";
+const STALE_AFTER_MS = 2 * 60 * 60 * 1000;
 
-function EyeIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
-      <circle cx="12" cy="12" r="2.6" />
-    </svg>
-  );
+// Still "evaluating" 2 hours after submission: stop showing it as in progress.
+function isStale(status, since) {
+  return status === "evaluating" && Date.now() - new Date(since).getTime() > STALE_AFTER_MS;
 }
 
-function DownloadIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M12 3v12m0 0-4-4m4 4 4-4M4 19.5h16" />
-    </svg>
-  );
-}
-
-function SpinnerIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" style={{ animation: "ir-spin 0.8s linear infinite" }}>
-      <path strokeLinecap="round" d="M12 3a9 9 0 1 0 9 9" />
-      <style>{"@keyframes ir-spin { to { transform: rotate(360deg); } }"}</style>
-    </svg>
-  );
-}
-
-const iconBtnStyle = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: 30,
-  height: 30,
-  padding: 0,
-  borderRadius: 6,
-  color: "#2554c7",
-  background: "#eef3fe",
-  border: "1px solid #c7d5f5",
+const PATHS = {
+  eye: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z M14.6 12a2.6 2.6 0 1 1-5.2 0 2.6 2.6 0 0 1 5.2 0Z",
+  download: "M12 3v12m0 0-4-4m4 4 4-4M4 19.5h16",
+  spinner: "M12 3a9 9 0 1 0 9 9",
+  technical: "M4 5h16v11H4z M2 19.5h20 M9 8.5 7 10.5l2 2 M15 8.5l2 2-2 2",
+  hr: "M12 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z M5 20c.6-3.6 3.4-5.5 7-5.5s6.4 1.9 7 5.5",
+  coding: "M8 7l-5 5 5 5 M16 7l5 5-5 5 M13.5 5l-3 14",
+  calendar: "M4 6h16v14H4z M4 10h16 M8 3v5 M16 3v5",
+  check: "M5 12.5 10 17l9-10",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z M12 7.5V12l3 2",
+  layers: "M12 3 3 8l9 5 9-5-9-5Z M3 13l9 5 9-5",
+  back: "M19 12H5m0 0 6-6m-6 6 6 6",
 };
+
+function Icon({ name, size = 16, spin = false }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={spin ? "ih-spin" : undefined}
+      aria-hidden="true"
+    >
+      <path d={PATHS[name]} />
+    </svg>
+  );
+}
+
+// One entry per attempted round in a session.
+function toRounds(session) {
+  const rounds = [];
+  const add = (type, title, submittedAt, status, extra = {}) =>
+    rounds.push({
+      id: `${session.session_id}-${type}`,
+      type,
+      title,
+      dateTime: submittedAt || session.created_at,
+      status,
+      session,
+      ...extra,
+    });
+  const role = session.target_role;
+  const isHr = role?.toLowerCase() === "hr";
+
+  if (session.tech_status && session.tech_status !== "pending") {
+    add("technical", role && !isHr ? role : "Technical", session.technical_submitted_at, session.tech_status);
+  }
+  if (session.hr_status && session.hr_status !== "pending") {
+    add("hr", "HR", session.hr_submitted_at, session.hr_status);
+  }
+  if (session.coding_status && session.coding_status !== "pending") {
+    add("coding", "Coding", session.coding_submitted_at, session.coding_status, { score: session.coding_score });
+  }
+  if (rounds.length === 0) {
+    add(isHr ? "hr" : "technical", isHr ? "HR" : role || "Technical", null, session.overall_status);
+  }
+  return rounds;
+}
+
+function formatDate(value) {
+  if (!value) return "";
+  return new Date(value).toLocaleString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
+function StatusChip({ status }) {
+  if (!status) return null;
+  const done = status === "completed";
+  const label = status.replace(/_/g, " ");
+  return (
+    <span className={`ih-chip ${done ? "ih-chip--done" : "ih-chip--wait"}`}>
+      <Icon name={done ? "check" : "clock"} size={12} />
+      {label.charAt(0).toUpperCase() + label.slice(1)}
+    </span>
+  );
+}
 
 export default function InterviewHistory() {
   const { getToken } = useAuth();
@@ -68,7 +124,12 @@ export default function InterviewHistory() {
         const list = res.history || [];
         setHistory(list);
 
-        const hasEvaluating = list.some(item => item.tech_status === "evaluating" || item.hr_status === "evaluating");
+        const hasEvaluating = list.some(item =>
+          [
+            [item.tech_status, item.technical_submitted_at],
+            [item.hr_status, item.hr_submitted_at],
+          ].some(([status, at]) => status === "evaluating" && !isStale(status, at || item.created_at))
+        );
         if (hasEvaluating) {
           timer = setTimeout(fetchHistory, 5000);
         }
@@ -113,220 +174,108 @@ export default function InterviewHistory() {
 
   if (loading) {
     return (
-      <div className="is-page">
-        <div className="is-centered">
-          <h2 className="is-heading">Loading Previous Interviews...</h2>
-        </div>
+      <div className="ih-page ih-loading">
+        <Icon name="spinner" size={28} spin />
+        <p>Loading previous interviews...</p>
       </div>
     );
   }
 
+  const rounds = history.flatMap(toRounds);
+  const completed = rounds.filter((r) => r.status === "completed").length;
   return (
-    <div className="is-page" style={{ padding: "40px 20px" }}>
-      <div className="is-panel" style={{ margin: "0 auto", maxWidth: 800 }}>
-        <h2 className="is-heading" style={{ textAlign: "center", marginBottom: 24 }}>
-          Previous Interviews
-        </h2>
+    <div className="ih-page">
+      <header className="ih-header">
+        <h2>Previous interviews</h2>
+        <p>Review your reports and track how you're doing.</p>
+      </header>
 
-        {error && <div className="is-error-banner">⚠️ {error}</div>}
+      {error && <div className="is-error-banner">⚠️ {error}</div>}
 
-        {!error && history.length === 0 && (
-          <p style={{ textAlign: "center", color: "#6b7280" }}>No past interviews yet.</p>
-        )}
+      {!error && rounds.length === 0 && (
+        <div className="ih-empty">
+          <Icon name="layers" size={32} />
+          <p>No past interviews yet. Start one from your dashboard.</p>
+        </div>
+      )}
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {history.flatMap((session) => {
-            const items = [];
+      {rounds.length > 0 && (
+        <div className="ih-stats">
+          {[
+            ["layers", rounds.length, "Rounds"],
+            ["check", completed, "Completed"],
+          ].map(([icon, value, label]) => (
+            <div key={label} className="ih-stat">
+              <span className="ih-tile"><Icon name={icon} size={18} /></span>
+              <div>
+                <strong>{value}</strong>
+                <span>{label}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
 
-            // 1. Technical Round -> Role
-            if (session.tech_status && session.tech_status !== "pending") {
-              items.push({
-                id: `${session.session_id}-tech`,
-                type: "technical",
-                title: session.target_role && session.target_role.toLowerCase() !== "hr" ? session.target_role : "Technical",
-                dateTime: session.technical_submitted_at || session.created_at,
-                status: session.tech_status,
-                session,
-              });
-            }
+      <ul className="ih-list">
+        {rounds.map((round) => {
+          const { session, type, status } = round;
+          const key = `${session.session_id}:${type}`;
+          const busy = downloadingKey === key;
+          const date = formatDate(round.dateTime);
+          const showScore = type === "coding" && status !== "evaluating";
+          const score = Number(round.score) || 0;
+          const tone = score <= 40 ? "low" : score <= 80 ? "mid" : "high";
 
-            // 2. HR Round -> HR
-            if (session.hr_status && session.hr_status !== "pending") {
-              items.push({
-                id: `${session.session_id}-hr`,
-                type: "hr",
-                title: "HR",
-                dateTime: session.hr_submitted_at || session.created_at,
-                status: session.hr_status,
-                session,
-              });
-            }
+          return (
+            <li key={round.id} className="ih-card">
+              <span className="ih-tile ih-tile--lg"><Icon name={type} size={22} /></span>
 
-            // 3. Coding Round -> Coding
-            if (session.coding_status && session.coding_status !== "pending") {
-              items.push({
-                id: `${session.session_id}-coding`,
-                type: "coding",
-                title: "Coding",
-                dateTime: session.coding_submitted_at || session.created_at,
-                status: session.coding_status,
-                score: session.coding_score,
-                session,
-              });
-            }
-
-            // If none of the specific statuses were non-pending, use target_role/HR fallback
-            if (items.length === 0) {
-              const isHr = session.target_role?.toLowerCase() === "hr";
-              items.push({
-                id: `${session.session_id}-default`,
-                type: isHr ? "hr" : "technical",
-                title: isHr ? "HR" : (session.target_role || "Technical"),
-                dateTime: session.created_at,
-                status: session.overall_status,
-                session,
-              });
-            }
-
-            return items;
-          }).map((round) => {
-            const downloadKey = `${round.session.session_id}:${round.type}`;
-            const formattedDate = round.dateTime
-              ? new Date(round.dateTime).toLocaleString("en-US", {
-                month: "numeric",
-                day: "numeric",
-                year: "numeric",
-                hour: "numeric",
-                minute: "2-digit",
-                hour12: true,
-              })
-              : "";
-
-            return (
-              <div
-                key={round.id}
-                style={{
-                  border: "1px solid #e5e7eb",
-                  borderRadius: 10,
-                  padding: "16px 20px",
-                  display: "flex",
-                  justifyContent: "space-between",
-                  alignItems: "center",
-                  gap: 12,
-                  flexWrap: "wrap",
-                }}
-              >
-                <div>
-                  <p style={{ fontWeight: 600, fontSize: 15, margin: 0, color: "#1f2937" }}>
-                    {round.title}
-                  </p>
-                  {formattedDate && (
-                    <p style={{ fontSize: 13, color: "#6b7280", margin: "4px 0 0" }}>
-                      {formattedDate}
-                    </p>
+              <div className="ih-info">
+                <h3>{round.title}</h3>
+                <div className="ih-meta">
+                  {date && (
+                    <span className="ih-date"><Icon name="calendar" size={13} />{date}</span>
                   )}
-                </div>
-
-                <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
-                  {round.type === "technical" && round.status === "completed" && (
-                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                      <span style={{ fontSize: 12, color: "#6b7280", marginRight: 2 }}>Technical</span>
-                      <button
-                        className="is-btn-ghost"
-                        title="Preview report"
-                        style={iconBtnStyle}
-                        onClick={() =>
-                          setPreview({
-                            sessionId: round.session.session_id,
-                            roundType: "technical",
-                            role: round.session.target_role,
-                          })
-                        }
-                      >
-                        <EyeIcon />
-                      </button>
-                      <button
-                        className="is-btn-ghost"
-                        title="Download PDF"
-                        style={iconBtnStyle}
-                        disabled={downloadingKey === downloadKey}
-                        onClick={() => handleDownload(round.session, "technical")}
-                      >
-                        {downloadingKey === downloadKey ? <SpinnerIcon /> : <DownloadIcon />}
-                      </button>
-                    </div>
-                  )}
-
-                  {round.type === "hr" && round.status === "completed" && (
-                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                      <span style={{ fontSize: 12, color: "#6b7280", marginRight: 2 }}>HR</span>
-                      <button
-                        className="is-btn-ghost"
-                        title="Preview report"
-                        style={iconBtnStyle}
-                        onClick={() =>
-                          setPreview({
-                            sessionId: round.session.session_id,
-                            roundType: "hr",
-                            role: round.session.target_role,
-                          })
-                        }
-                      >
-                        <EyeIcon />
-                      </button>
-                      <button
-                        className="is-btn-ghost"
-                        title="Download PDF"
-                        style={iconBtnStyle}
-                        disabled={downloadingKey === downloadKey}
-                        onClick={() => handleDownload(round.session, "hr")}
-                      >
-                        {downloadingKey === downloadKey ? <SpinnerIcon /> : <DownloadIcon />}
-                      </button>
-                    </div>
-                  )}
-
-                  {round.type === "coding" && (
-                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                      {(() => {
-                        const val = Number(round.score) || 0;
-                        const badgeStyle =
-                          val <= 40
-                            ? { background: "#fde8e8", color: "#9b1c1c" }
-                            : val <= 80
-                              ? { background: "#fef9c3", color: "#854d0e" }
-                              : { background: "#def7ec", color: "#03543f" };
-
-                        return (
-                          <span
-                            style={{
-                              fontSize: 12,
-                              fontWeight: 700,
-                              padding: "4px 8px",
-                              borderRadius: 6,
-                              ...badgeStyle,
-                            }}
-                          >
-                            Score {round.score !== undefined && round.score !== null ? `${round.score}%` : "0%"}
-                          </span>
-                        );
-                      })()}
-                    </div>
-                  )}
+                  {!isStale(status, round.dateTime) && <StatusChip status={status} />}
                 </div>
               </div>
-            );
-          })}
-        </div>
 
-        <button
-          className="is-btn-primary"
-          style={{ marginTop: 24, width: "100%" }}
-          onClick={() => navigate("/dashboard")}
-        >
-          Back to Dashboard
-        </button>
-      </div>
+              {type !== "coding" && status === "completed" && (
+                <div className="ih-actions">
+                  <button
+                    type="button"
+                    className="ih-btn"
+                    onClick={() => setPreview({ sessionId: session.session_id, roundType: type, role: session.target_role })}
+                  >
+                    <Icon name="eye" />
+                    Preview
+                  </button>
+                  <button
+                    type="button"
+                    className="ih-btn"
+                    disabled={downloadingKey !== null}
+                    onClick={() => handleDownload(session, type)}
+                  >
+                    <Icon name={busy ? "spinner" : "download"} spin={busy} />
+                    PDF
+                  </button>
+                </div>
+              )}
+
+              {showScore && (
+                <div className={`ih-score ih-score--${tone}`} style={{ "--pct": score }} aria-label={`Score ${score}%`}>
+                  <span>{score}%</span>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <button type="button" className="ih-btn ih-back" onClick={() => navigate("/dashboard")}>
+        <Icon name="back" />
+        Back to dashboard
+      </button>
 
       {preview && (
         <ReportPreviewModal
