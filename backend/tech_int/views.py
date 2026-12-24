@@ -153,6 +153,7 @@ def evaluate_answer_view(request):
                 "question": current_question.get('question'),
                 "topic": current_question.get('topic'),
                 "concept": current_question.get('concept'),
+                "followup_level": current_question.get('followup_level') or 0,
                 "audio_url": audio_url,
                 "status": "pending_evaluation"
             })
@@ -202,6 +203,9 @@ def get_results_view(request):
                 "topic": q.get("topic"),
                 "concept": q.get("concept")
             }
+            # only pass it when saved, so older rounds can still be inferred
+            if "followup_level" in q:
+                question_context["followup_level"] = q["followup_level"]
 
             eval_tasks.append(
                 evaluate_single_answer_task.s(

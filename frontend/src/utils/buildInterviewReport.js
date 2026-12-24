@@ -46,6 +46,17 @@ function estimateScoreFromQuestions(questions) {
   return Math.round((scored.reduce((a, b) => a + b, 0) / scored.length) * 10) / 10;
 }
 
+function mapQuestions(items) {
+  return (items || []).map((q) => ({
+    question: q.question,
+    verdict: q.verdict,
+    feedback: q.feedback,
+    matched_keywords: q.matched_keywords,
+    missed_keywords: q.missed_keywords,
+    followup_level: q.followup_level,
+  }));
+}
+
 function buildCommunication({ posture, eye, voice }) {
   if (!posture && !eye && !voice) return undefined;
   return {
@@ -65,13 +76,7 @@ function buildCommunication({ posture, eye, voice }) {
 }
 
 function buildTechnicalReport({ report, technicalMetrics, candidate, role, dateLabel }) {
-  const questions = (report.per_question_feedback || []).map((q) => ({
-    question: q.question,
-    verdict: q.verdict,
-    feedback: q.feedback,
-    matched_keywords: q.matched_keywords,
-    missed_keywords: q.missed_keywords,
-  }));
+  const questions = mapQuestions(report.per_question_feedback);
   const averageScore = report.average_score ?? estimateScoreFromQuestions(questions);
 
   return {
@@ -98,13 +103,7 @@ function buildTechnicalReport({ report, technicalMetrics, candidate, role, dateL
 }
 
 function buildHrReport({ hrReport, hrMetrics, candidate, dateLabel }) {
-  const questions = (hrReport?.per_question_feedback || []).map((q) => ({
-    question: q.question,
-    verdict: q.verdict,
-    feedback: q.feedback,
-    matched_keywords: q.matched_keywords,
-    missed_keywords: q.missed_keywords,
-  }));
+  const questions = mapQuestions(hrReport?.per_question_feedback);
   const averageScore = hrReport?.average_score ?? estimateScoreFromQuestions(questions);
 
   return {

@@ -148,24 +148,6 @@ function useAutoFullscreen() {
   }, []);
 }
 
-// Live transcript shows only the latest few words so the box stays small
-const MAX_WORDS = 7;
-
-function tailWords(finalText, interimText) {
-  const split = (t) => t.trim().split(/\s+/).filter(Boolean);
-  const done = split(finalText);
-  const live = split(interimText);
-  const all = [...done, ...live];
-  const shown = all.slice(-MAX_WORDS);
-  const doneCount = Math.max(0, shown.length - live.length);
-
-  return {
-    final: shown.slice(0, doneCount).join(" "),
-    interim: shown.slice(doneCount).join(" "),
-    cut: all.length > MAX_WORDS,
-  };
-}
-
 function QuestionPanel({
   question,
   textGo,
@@ -182,7 +164,6 @@ function QuestionPanel({
 
   const { typed, done } = useTypewriter(question.question, 55, textGo);
   const speech = useSpeechToText();
-  const tail = tailWords(speech.transcript, speech.interim);
 
   const startRec = async () => {
     try {
@@ -249,10 +230,13 @@ function QuestionPanel({
       {(recording || speech.transcript) && (
         <div className="irs-transcript">
           <span className="irs-transcript__label">Your answer</span>
-          <p>
-            {tail.cut && "… "}
-            {tail.final}{" "}
-            <span className="irs-transcript__interim">{tail.interim}</span>
+          {/* one line, always scrolled to the latest words */}
+          <p
+            className="irs-transcript__line"
+            ref={(el) => el && (el.scrollLeft = el.scrollWidth)}
+          >
+            {speech.transcript}
+            <span className="irs-transcript__interim">{speech.interim}</span>
           </p>
         </div>
       )}
@@ -575,7 +559,8 @@ export default function InterviewSession() {
     // Unmount cleanup: always release camera/mic, even if user navigates away
     return () => {
       unmountedRef.current = true;
-      stopBgRef.current?.();
+      // submit/exit already stopped it; stopping again can queue a second assemble task
+      if (!exitingRef.current) stopBgRef.current?.();
       releaseMedia();
 
       // deferred so StrictMode's dev remount doesn't kick us out of fullscreen
@@ -723,7 +708,6 @@ export default function InterviewSession() {
         <FollowupTrace
           level={question.followup_level}
           trigger={question.followup_trigger}
-          heard={question.followup_heard}
           concept={question.concept}
         />
       )}
