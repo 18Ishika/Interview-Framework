@@ -145,10 +145,6 @@ def evaluate_answer_view(request):
             if not isinstance(tech_round.questions_asked, list):
                 tech_round.questions_asked = []
 
-            if not isinstance(tech_round.audio_recording, list):
-                tech_round.audio_recording = []
-            tech_round.audio_recording.append(audio_url)
-
             tech_round.questions_asked.append({
                 "question": current_question.get('question'),
                 "topic": current_question.get('topic'),
@@ -186,7 +182,7 @@ def get_results_view(request):
             return Response({
                 "message": "Evaluation completed",
                 "status": "completed",
-                "report": tech_round.ai_evaluation,
+                "report": (tech_round.evaluation or {}).get("qna") or {},
                 "raw_results": tech_round.questions_asked
             })
 
@@ -305,7 +301,7 @@ def get_pending_notifications_view(request):
         for session in sessions:
             if hasattr(session, 'technical_round'):
                 tech_round = session.technical_round
-                if tech_round.ai_evaluation and not tech_round.is_result_acknowledged:
+                if (tech_round.evaluation or {}).get("qna") and not tech_round.is_result_acknowledged:
                     pending.append({
                         "session_id": str(session.id),
                         "round_type": "technical",

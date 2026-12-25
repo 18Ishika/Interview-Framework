@@ -56,7 +56,10 @@ export function useInterviewRecording(sessionId, roundType, tokenGetter) {
       }
     }
 
-    const mediaRecorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+    const recorderOptions = mimeType
+      ? { mimeType, videoBitsPerSecond: 300_000 }
+      : { videoBitsPerSecond: 300_000 };
+    const mediaRecorder = new MediaRecorder(stream, recorderOptions);
     mediaRecorderRef.current = mediaRecorder;
 
     chunkIndexRef.current = 0;

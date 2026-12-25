@@ -11,7 +11,10 @@ export function useHrRecorder(sessionId) {
 
   const start = async (existingStream) => {
     const stream = existingStream || await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-    const recorder = new MediaRecorder(stream, { mimeType: "video/webm" });
+    const recorder = new MediaRecorder(stream, {
+      mimeType: "video/webm",
+      videoBitsPerSecond: 300_000,
+    });
 
     recorder.ondataavailable = (event) => {
       if (event.data.size === 0) return;

@@ -65,9 +65,6 @@ class TechnicalRoundUploadView(APIView):
 
             if audio_file:
                 audio_url = CloudinaryService.upload_audio(audio_file, session.user.id, session_id, "technical")
-                if not isinstance(tech_round.audio_recording, list):
-                    tech_round.audio_recording = []
-                tech_round.audio_recording.append(audio_url)
                 uploaded["audio_url"] = audio_url
                 print("="*10,"\n",uploaded["audio_url"])
 
@@ -143,9 +140,6 @@ class HrRoundUploadView(APIView):
 
             if audio_file:
                 audio_url = CloudinaryService.upload_audio(audio_file, session.user.id, session_id, "hr")
-                if not isinstance(hr_round.audio_recording, list):
-                    hr_round.audio_recording = []
-                hr_round.audio_recording.append(audio_url)
                 uploaded["audio_url"] = audio_url
 
             hr_round.submitted_at = timezone.now()
@@ -193,25 +187,31 @@ def get_interview_history_view(request):
             # 1. Technical Round Evaluation Status Check
             if hasattr(session, "technical_round"):
                 tech_round = session.technical_round
-                qna_done = bool(tech_round.ai_evaluation and isinstance(tech_round.ai_evaluation, dict) and tech_round.ai_evaluation.get("overall_rating"))
+                tech_eval = tech_round.evaluation if isinstance(tech_round.evaluation, dict) else {}
+                tech_qna = tech_eval.get("qna")
+                tech_visual = tech_eval.get("visual")
+                qna_done = bool(tech_qna and isinstance(tech_qna, dict) and tech_qna.get("overall_rating"))
                 has_video = bool(tech_round.video_recording)
-                video_done = bool(tech_round.posture_metric or tech_round.eye_contact_metrics or tech_round.voice_metrics) if has_video else True
+                video_done = bool(tech_visual) if has_video else True
 
                 if qna_done and video_done:
                     tech_state = "completed"
-                elif tech_round.submitted_at or session.tech_status in ["in_progress", "completed"] or tech_round.questions_asked or tech_round.audio_recording or tech_round.video_recording:
+                elif tech_round.submitted_at or session.tech_status in ["in_progress", "completed"] or tech_round.questions_asked or tech_round.video_recording:
                     tech_state = "evaluating"
 
             # 2. HR Round Evaluation Status Check
             if hasattr(session, "hr_round"):
                 hr_round = session.hr_round
-                qna_done = bool(hr_round.qna_metrics and isinstance(hr_round.qna_metrics, dict) and hr_round.qna_metrics.get("overall_rating"))
+                hr_eval = hr_round.evaluation if isinstance(hr_round.evaluation, dict) else {}
+                hr_qna = hr_eval.get("qna")
+                hr_visual = hr_eval.get("visual")
+                qna_done = bool(hr_qna and isinstance(hr_qna, dict) and hr_qna.get("overall_rating"))
                 has_video = bool(hr_round.video_recording)
-                video_done = bool(hr_round.posture_metric or hr_round.eye_contact_metrics or hr_round.voice_metrics) if has_video else True
+                video_done = bool(hr_visual) if has_video else True
 
-                if qna_done and video_done:
+                if qna_done:
                     hr_state = "completed"
-                elif hr_round.submitted_at or session.hr_status in ["in_progress", "completed"] or hr_round.questions_asked or hr_round.audio_recording or hr_round.video_recording:
+                elif hr_round.submitted_at or session.hr_status=="in_progress" or hr_round.questions_asked or hr_round.video_recording:
                     hr_state = "evaluating"
 
             is_coding_completed = (session.coding_status == "completed")
@@ -231,16 +231,18 @@ def get_interview_history_view(request):
 
             if tech_state in ["completed", "evaluating"] and hasattr(session, "technical_round"):
                 tech_round = session.technical_round
-                if tech_state == "completed" and tech_round.ai_evaluation:
-                    entry["technical_rating"] = tech_round.ai_evaluation.get("overall_rating")
-                    entry["technical_summary"] = tech_round.ai_evaluation.get("overall_summary")
+                tech_qna = (tech_round.evaluation or {}).get("qna")
+                if tech_state == "completed" and isinstance(tech_qna, dict):
+                    entry["technical_rating"] = tech_qna.get("overall_rating")
+                    entry["technical_summary"] = tech_qna.get("overall_summary")
                 entry["technical_submitted_at"] = tech_round.submitted_at or tech_round.created_at or session.created_at
 
             if hr_state in ["completed", "evaluating"] and hasattr(session, "hr_round"):
                 hr_round = session.hr_round
-                if hr_state == "completed" and hr_round.qna_metrics:
-                    entry["hr_rating"] = hr_round.qna_metrics.get("overall_rating")
-                    entry["hr_summary"] = hr_round.qna_metrics.get("overall_summary")
+                hr_qna = (hr_round.evaluation or {}).get("qna")
+                if hr_state == "completed" and isinstance(hr_qna, dict):
+                    entry["hr_rating"] = hr_qna.get("overall_rating")
+                    entry["hr_summary"] = hr_qna.get("overall_summary")
                 entry["hr_submitted_at"] = hr_round.submitted_at or hr_round.created_at or session.created_at
 
             if session.coding_status == "completed":
@@ -280,21 +282,39 @@ def get_technical_results_by_session_view(request, session_id):
     except Exception as e:
         return Response({"error": str(e)}, status=500)
 
-    qna_done = bool(tech_round.ai_evaluation and isinstance(tech_round.ai_evaluation, dict) and tech_round.ai_evaluation.get("overall_rating"))
+    eval_data = tech_round.evaluation if isinstance(tech_round.evaluation, dict) else {}
+    qna_data = eval_data.get("qna") or {}
+    visual_data = eval_data.get("visual") or {}
+
+    qna_done = bool(isinstance(qna_data, dict) and qna_data.get("overall_rating"))
     has_video = bool(tech_round.video_recording)
-    video_done = bool(tech_round.posture_metric or tech_round.eye_contact_metrics or tech_round.voice_metrics) if has_video else True
+    video_done = bool(visual_data) if has_video else True
 
     if not (qna_done and video_done):
         return Response({"status": "evaluating", "message": "Evaluation in progress"})
 
+    posture_metric = {**(visual_data.get("posture") or {})}
+    if "head_pose" in visual_data:
+        posture_metric["head_pose"] = visual_data["head_pose"]
+
+    eye_contact_metrics = {**(visual_data.get("gaze") or {})}
+    if "blink" in visual_data:
+        eye_contact_metrics["blink"] = visual_data["blink"]
+
+    voice_metrics = {
+        k: visual_data[k]
+        for k in ("overall_visual_confidence_score", "duration_seconds", "analyzed_frames")
+        if k in visual_data
+    }
+
     return Response({
     "message": "Evaluation completed",
     "status": "completed",
-    "report": tech_round.ai_evaluation,
+    "report": qna_data,
     "raw_results": tech_round.questions_asked,
-    "posture_metric": tech_round.posture_metric,
-    "eye_contact_metrics": tech_round.eye_contact_metrics,
-    "voice_metrics": tech_round.voice_metrics,
+    "posture_metric": posture_metric,
+    "eye_contact_metrics": eye_contact_metrics,
+    "voice_metrics": voice_metrics,
     "target_role": tech_round.session.target_role,
     "started_at": tech_round.started_at,
     "submitted_at": tech_round.submitted_at,
@@ -309,13 +329,15 @@ EXEC_SUMMARY_CACHE_TTL = 60 * 60 * 24  # 24h
 
 def _visual_snapshot(round_obj):
     """Compact posture / eye-contact / voice scores for the LLM (no event lists)."""
-    if not round_obj:
+    if not round_obj or not isinstance(round_obj.evaluation, dict):
+        return None
+    visual = round_obj.evaluation.get("visual")
+    if not isinstance(visual, dict):
         return None
     snap = {}
     for label, metric in (
-        ("posture", round_obj.posture_metric),
-        ("eye_contact", round_obj.eye_contact_metrics),
-        ("voice", round_obj.voice_metrics),
+        ("posture", visual.get("posture")),
+        ("eye_contact", visual.get("gaze")),
     ):
         if isinstance(metric, dict):
             item = {k: metric[k] for k in ("score", "feedback") if k in metric}
@@ -358,8 +380,8 @@ def get_full_report_view(request, session_id):
     tech_round = getattr(session, "technical_round", None)
     hr_round = getattr(session, "hr_round", None)
 
-    tech_eval = tech_round.ai_evaluation if (tech_round and tech_round.ai_evaluation) else None
-    hr_eval = hr_round.qna_metrics if (hr_round and hr_round.qna_metrics) else None
+    tech_eval = (tech_round.evaluation or {}).get("qna") if tech_round else None
+    hr_eval = (hr_round.evaluation or {}).get("qna") if hr_round else None
 
     # Only talk about the round the report is actually showing
     if round_type == "technical":

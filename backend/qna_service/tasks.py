@@ -3,6 +3,7 @@ import tempfile
 import urllib.request
 import logging
 from celery import shared_task, chord
+from django.db import transaction
 from django.utils import timezone
 from interview_sessions.models import TechnicalRound, HrRound, Session
 from tech_int.services.transcription import transcribe
@@ -33,8 +34,34 @@ def derive_followup_levels(results, max_followups=2):
     return True
 
 
+QUESTION_INPUT_FIELDS = (
+    "question",
+    "topic",
+    "concept",
+    "followup_level",
+    "audio_url",
+    "transcript",
+    "status",
+)
+
+SCORING_FIELDS = (
+    "final_score",
+    "keyword_coverage",
+    "correctness_score",
+    "contradiction_score",
+)
+
+
+def _clean_questions_asked(results):
+    """Keep only interview input fields in questions_asked (no grading/feedback)."""
+    return [
+        {k: r[k] for k in QUESTION_INPUT_FIELDS if k in r}
+        for r in results
+    ]
+
+
 def attach_followup_levels(report, results):
-    """Copy followup_level from the evaluated answers onto the report items.
+    """Copy followup_level and numeric scoring fields from evaluated answers onto report items.
 
     Matches by question text, falling back to position when both lists have the
     same length. Returns True if the report changed.
@@ -49,6 +76,10 @@ def attach_followup_levels(report, results):
         if level is not None and item.get("followup_level") != level:
             item["followup_level"] = level
             changed = True
+        for key in SCORING_FIELDS:
+            if key in src and key not in item:
+                item[key] = src[key]
+                changed = True
     return changed
 
 
@@ -73,10 +104,10 @@ def evaluate_single_answer_task(self, audio_url, question_context, round_type='t
         scorer = score_hr_answer if round_type == 'hr' else score_answer
         result = scorer(candidate=transcript, question=question_text)
 
+        result.update(question_context)
         result["transcript"] = transcript
         result["audio_url"] = audio_url
         result["status"] = "evaluated"
-        result.update(question_context)
 
         return result
     except Exception as e:
@@ -116,26 +147,21 @@ def finalize_evaluation_chord_task(self, results, session_id, round_type):
         else:
             report = {"overall_rating": 0, "overall_summary": "Evaluation failed for all questions."}
 
-        round_instance.questions_asked = valid_results
+        model_cls = TechnicalRound if round_type == 'tech' else HrRound
+        with transaction.atomic():
+            round_instance = model_cls.objects.select_for_update().get(session=session)
+            eval_data = dict(round_instance.evaluation or {})
+            eval_data["qna"] = report
+            round_instance.evaluation = eval_data
+            round_instance.questions_asked = _clean_questions_asked(valid_results)
+            round_instance.is_result_acknowledged = False
+            round_instance.save(update_fields=["evaluation", "questions_asked", "is_result_acknowledged"])
 
         if round_type == 'tech':
-            round_instance.ai_evaluation = report
             session.tech_status = "completed"
-        else:
-            # HR round saves QnA metrics
-            round_instance.qna_metrics = report
-            # session.hr_status is completed by the video processing task OR here
-            # But the plan specifies marking status completed independent of the other task
-            session.hr_status = "completed"
-
-        round_instance.is_result_acknowledged = False
-
-        # Determine fields to save based on round_type
-        if round_type == 'tech':
-            round_instance.save(update_fields=["ai_evaluation", "questions_asked", "is_result_acknowledged"])
             session.save(update_fields=["tech_status"])
         else:
-            round_instance.save(update_fields=["qna_metrics", "questions_asked", "is_result_acknowledged"])
+            session.hr_status = "completed"
             session.save(update_fields=["hr_status"])
 
         logger.info(f"[Celery] Saved QnA evaluation and marked Session {session_id} {round_type}_status as completed.")

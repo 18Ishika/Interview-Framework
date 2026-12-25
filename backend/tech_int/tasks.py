@@ -3,6 +3,7 @@ import os
 import tempfile
 import urllib.request
 from celery import shared_task, chord
+from django.db import transaction
 from django.utils import timezone
 from interview_sessions.models import TechnicalRound, Session
 from .services.transcription import transcribe
@@ -36,10 +37,10 @@ def evaluate_single_answer_task(self, audio_url, question_context):
         )
         print(f"[Celery] Scoring complete. Score: {result.get('final_score', 0)}")
 
+        result.update(question_context)
         result["transcript"] = transcript
         result["audio_url"] = audio_url
         result["status"] = "evaluated"
-        result.update(question_context)
 
         return result
     except Exception as e:
@@ -64,10 +65,17 @@ def finalize_evaluation_chord_task(self, results, session_id):
         report = generate_final_feedback(valid_results)
         print("[Celery] Report generated successfully.")
 
-        tech_round.ai_evaluation = report
-        tech_round.questions_asked = valid_results
-        tech_round.is_result_acknowledged = False
-        tech_round.save()
+        from qna_service.tasks import _clean_questions_asked, attach_followup_levels
+        attach_followup_levels(report, valid_results)
+
+        with transaction.atomic():
+            locked_tech = TechnicalRound.objects.select_for_update().get(pk=tech_round.pk)
+            eval_data = dict(locked_tech.evaluation or {})
+            eval_data["qna"] = report
+            locked_tech.evaluation = eval_data
+            locked_tech.questions_asked = _clean_questions_asked(valid_results)
+            locked_tech.is_result_acknowledged = False
+            locked_tech.save(update_fields=["evaluation", "questions_asked", "is_result_acknowledged"])
 
         interview_session.tech_status = "completed"
         interview_session.save()

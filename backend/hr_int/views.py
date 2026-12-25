@@ -150,12 +150,28 @@ def get_hr_behavior_metrics(request, session_id):
     except HrRound.DoesNotExist:
         return Response({"error": "HrRound not found for this session_id"}, status=404)
 
+    eval_data = hr_round.evaluation if isinstance(hr_round.evaluation, dict) else {}
+    qna_data = eval_data.get("qna") or {}
+    visual_data = eval_data.get("visual") or {}
+
+    posture_metric = {**(visual_data.get("posture") or {})}
+    if "head_pose" in visual_data:
+        posture_metric["head_pose"] = visual_data["head_pose"]
+
+    eye_contact_metrics = {**(visual_data.get("gaze") or {})}
+    if "blink" in visual_data:
+        eye_contact_metrics["blink"] = visual_data["blink"]
+
+    qna_metrics = dict(qna_data)
+    if "overall_visual_confidence_score" in visual_data:
+        qna_metrics["overall_visual_confidence_score"] = visual_data["overall_visual_confidence_score"]
+
     return Response({
     "session_id": str(session_id),
     "hr_status": hr_round.session.hr_status,
-    "posture_metric": hr_round.posture_metric,
-    "eye_contact_metrics": hr_round.eye_contact_metrics,
-    "qna_metrics": hr_round.qna_metrics,
+    "posture_metric": posture_metric,
+    "eye_contact_metrics": eye_contact_metrics,
+    "qna_metrics": qna_metrics,
     "started_at": hr_round.started_at,
     "submitted_at": hr_round.submitted_at,
 })
@@ -210,10 +226,6 @@ def evaluate_answer_view(request):
             if not isinstance(hr_round.questions_asked, list):
                 hr_round.questions_asked = []
 
-            if not isinstance(hr_round.audio_recording, list):
-                hr_round.audio_recording = []
-            hr_round.audio_recording.append(audio_url)
-
             hr_round.questions_asked.append({
                 "question": current_question.get('question'),
                 "topic": current_question.get('topic'),
@@ -250,7 +262,7 @@ def get_results_view(request):
             return Response({
                 "message": "Evaluation completed",
                 "status": "completed",
-                "report": hr_round.qna_metrics,
+                "report": (hr_round.evaluation or {}).get("qna") or {},
                 "raw_results": hr_round.questions_asked
             })
 
