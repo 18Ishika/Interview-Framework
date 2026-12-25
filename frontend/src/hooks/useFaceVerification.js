@@ -2,7 +2,7 @@ import { useState, useRef, useCallback } from 'react';
 
 const FACEAPI_ESM_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/dist/face-api.esm.js';
 const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
-const MATCH_THRESHOLD = 0.55;
+const MIN_MATCH_PERCENT = 55;
 
 let faceapiPromise = null;
 
@@ -104,7 +104,7 @@ export function useFaceVerification() {
       const matchPct = Math.max(0, Math.min(100, Math.round((1 - distance) * 100)));
       setConfidence(matchPct);
 
-      if (distance < MATCH_THRESHOLD) {
+      if (matchPct > MIN_MATCH_PERCENT) {
         setFaceState('pass');
         setFaceMsg(`Identity verified (${matchPct}% match)`);
         return true;
