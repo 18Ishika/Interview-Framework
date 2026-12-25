@@ -65,9 +65,6 @@ class TechnicalRoundUploadView(APIView):
 
             if audio_file:
                 audio_url = CloudinaryService.upload_audio(audio_file, session.user.id, session_id, "technical")
-                if not isinstance(tech_round.audio_recording, list):
-                    tech_round.audio_recording = []
-                tech_round.audio_recording.append(audio_url)
                 uploaded["audio_url"] = audio_url
                 print("="*10,"\n",uploaded["audio_url"])
 
@@ -143,9 +140,6 @@ class HrRoundUploadView(APIView):
 
             if audio_file:
                 audio_url = CloudinaryService.upload_audio(audio_file, session.user.id, session_id, "hr")
-                if not isinstance(hr_round.audio_recording, list):
-                    hr_round.audio_recording = []
-                hr_round.audio_recording.append(audio_url)
                 uploaded["audio_url"] = audio_url
 
             hr_round.submitted_at = timezone.now()
@@ -202,7 +196,7 @@ def get_interview_history_view(request):
 
                 if qna_done and video_done:
                     tech_state = "completed"
-                elif tech_round.submitted_at or session.tech_status in ["in_progress", "completed"] or tech_round.questions_asked or tech_round.audio_recording or tech_round.video_recording:
+                elif tech_round.submitted_at or session.tech_status in ["in_progress", "completed"] or tech_round.questions_asked or tech_round.video_recording:
                     tech_state = "evaluating"
 
             # 2. HR Round Evaluation Status Check
@@ -217,7 +211,7 @@ def get_interview_history_view(request):
 
                 if qna_done:
                     hr_state = "completed"
-                elif hr_round.submitted_at or session.hr_status=="in_progress" or hr_round.questions_asked or hr_round.audio_recording or hr_round.video_recording:
+                elif hr_round.submitted_at or session.hr_status=="in_progress" or hr_round.questions_asked or hr_round.video_recording:
                     hr_state = "evaluating"
 
             is_coding_completed = (session.coding_status == "completed")

@@ -145,10 +145,6 @@ def evaluate_answer_view(request):
             if not isinstance(tech_round.questions_asked, list):
                 tech_round.questions_asked = []
 
-            if not isinstance(tech_round.audio_recording, list):
-                tech_round.audio_recording = []
-            tech_round.audio_recording.append(audio_url)
-
             tech_round.questions_asked.append({
                 "question": current_question.get('question'),
                 "topic": current_question.get('topic'),

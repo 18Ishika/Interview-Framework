@@ -1,6 +1,5 @@
 import uuid
 from django.db import models
-from django.contrib.postgres.fields import ArrayField
 from users.models import User
 
 class Session(models.Model):
@@ -69,7 +68,6 @@ class CodingRound(models.Model):
 class BaseInterviewRoundRecording(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     video_recording = models.URLField(null=True, blank=True)
-    audio_recording = ArrayField(models.URLField(), default=list, blank=True)
     evaluation = models.JSONField(default=dict, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
@@ -90,7 +88,6 @@ class TechnicalRound(BaseInterviewRoundRecording):
 
 class HrRound(BaseInterviewRoundRecording):
     session = models.OneToOneField(Session, on_delete=models.CASCADE, related_name="hr_round")
-    transcripts = models.TextField(null=True, blank=True)
     questions_asked = models.JSONField(default=list, blank=True)
 
     def __str__(self):
