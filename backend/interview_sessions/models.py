@@ -70,6 +70,7 @@ class BaseInterviewRoundRecording(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     video_recording = models.URLField(null=True, blank=True)
     audio_recording = ArrayField(models.URLField(), default=list, blank=True)
+    evaluation = models.JSONField(default=dict, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     is_result_acknowledged = models.BooleanField(default=False)
@@ -83,12 +84,6 @@ class TechnicalRound(BaseInterviewRoundRecording):
     session = models.OneToOneField(Session, on_delete=models.CASCADE, related_name="technical_round")
     generated_prompt = models.TextField(null=True, blank=True)
     questions_asked = models.JSONField(default=list, blank=True)
-    ai_evaluation = models.JSONField(default=dict, blank=True)
-    
-    # New posture/behavior metric fields matching HrRound
-    posture_metric = models.JSONField(default=dict, blank=True)
-    eye_contact_metrics = models.JSONField(default=dict, blank=True)
-    voice_metrics = models.JSONField(default=dict, blank=True)
 
     def __str__(self):
         return f"TechnicalRound {self.id} for Session {self.session.id}"
@@ -96,12 +91,6 @@ class TechnicalRound(BaseInterviewRoundRecording):
 class HrRound(BaseInterviewRoundRecording):
     session = models.OneToOneField(Session, on_delete=models.CASCADE, related_name="hr_round")
     transcripts = models.TextField(null=True, blank=True)
-    posture_metric = models.JSONField(default=dict, blank=True)
-    eye_contact_metrics = models.JSONField(default=dict, blank=True)
-    voice_metrics = models.JSONField(default=dict, blank=True)
-    qna_metrics = models.JSONField(default=dict, blank=True)
-    
-    # New questions tracking field matching TechnicalRound
     questions_asked = models.JSONField(default=list, blank=True)
 
     def __str__(self):

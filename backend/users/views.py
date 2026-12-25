@@ -151,7 +151,7 @@ def get_profile_details(request):
             
         try:
             if hasattr(latest_session, "technical_round") and latest_session.technical_round:
-                ai_eval = latest_session.technical_round.ai_evaluation
+                ai_eval = (latest_session.technical_round.evaluation or {}).get("qna")
                 if isinstance(ai_eval, dict):
                     scores["tech"] = ai_eval.get("overall_score", 0)
         except Exception:
@@ -161,7 +161,7 @@ def get_profile_details(request):
             if hasattr(latest_session, "hr_round") and latest_session.hr_round:
                 # We can try to extract a score, or just set it based on some metrics.
                 # For now, we will mock the HR score if it's missing a direct overall score.
-                hr_eval = latest_session.hr_round.qna_metrics
+                hr_eval = (latest_session.hr_round.evaluation or {}).get("qna")
                 if isinstance(hr_eval, dict):
                     scores["hr"] = hr_eval.get("overall_score", 85) # fallback to 85 if exists but no score
                 else:
@@ -243,7 +243,7 @@ def get_public_profile_details_by_platform_id(request, platform_id):
             
         try:
             if hasattr(latest_session, "technical_round") and latest_session.technical_round:
-                ai_eval = latest_session.technical_round.ai_evaluation
+                ai_eval = (latest_session.technical_round.evaluation or {}).get("qna")
                 if isinstance(ai_eval, dict):
                     scores["tech"] = ai_eval.get("overall_score", 0)
         except Exception:
@@ -251,7 +251,7 @@ def get_public_profile_details_by_platform_id(request, platform_id):
             
         try:
             if hasattr(latest_session, "hr_round") and latest_session.hr_round:
-                hr_eval = latest_session.hr_round.qna_metrics
+                hr_eval = (latest_session.hr_round.evaluation or {}).get("qna")
                 if isinstance(hr_eval, dict):
                     scores["hr"] = hr_eval.get("overall_score", 85)
                 else:

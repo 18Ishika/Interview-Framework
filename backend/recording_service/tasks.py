@@ -3,6 +3,7 @@ import glob
 import logging
 from celery import shared_task
 from django.conf import settings
+from django.db import transaction
 from interview_sessions.models import Session, HrRound, TechnicalRound
 from interview_sessions.services.cloudinary_service import CloudinaryService
 from hr_int.services.visual_behavior_service import VisualBehaviorService
@@ -52,30 +53,14 @@ def assemble_and_score_video_task(self, session_id, round_type, total_chunks=Non
 
         try:
             behavior_report = VisualBehaviorService(final_video_path, annotate=False).run()
-            round_instance.posture_metric = {
-                **behavior_report["posture"],
-                "head_pose": behavior_report["head_pose"],
-            }
-            round_instance.eye_contact_metrics = {
-                **behavior_report["gaze"],
-                "blink": behavior_report["blink"],
-            }
-
-            if round_type == 'tech':
-                round_instance.voice_metrics = {
-                    "overall_visual_confidence_score": behavior_report["overall_visual_confidence_score"],
-                    "duration_seconds": behavior_report["duration_seconds"],
-                    "analyzed_frames": behavior_report["analyzed_frames"],
-                }
-                round_instance.save(update_fields=["posture_metric", "eye_contact_metrics", "voice_metrics"])
-                logger.info(f"[Celery] Saved technical behavior metrics for {session_id}")
-            else:
-                round_instance.qna_metrics = {
-                    **(round_instance.qna_metrics or {}),
-                    "overall_visual_confidence_score": behavior_report["overall_visual_confidence_score"],
-                }
-                round_instance.save(update_fields=["posture_metric", "eye_contact_metrics", "qna_metrics"])
-                logger.info(f"[Celery] Saved HR behavior metrics for {session_id}")
+            model_cls = TechnicalRound if round_type == 'tech' else HrRound
+            with transaction.atomic():
+                locked_round = model_cls.objects.select_for_update().get(pk=round_instance.pk)
+                eval_data = dict(locked_round.evaluation or {})
+                eval_data["visual"] = behavior_report
+                locked_round.evaluation = eval_data
+                locked_round.save(update_fields=["evaluation"])
+            logger.info(f"[Celery] Saved {round_type} visual behavior metrics for {session_id}")
         except Exception as behavior_error:
             logger.exception(f"[Celery] Visual behavior analysis failed for {session_id} ({round_type}): {behavior_error}")
 
