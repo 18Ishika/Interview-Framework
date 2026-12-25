@@ -1,7 +1,8 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '@clerk/clerk-react';
-import { startInterview, startHrInterview } from '../../api/interviewApi';
+import { startInterview, startHrInterview, getProfileDetails } from '../../api/interviewApi';
+import { useFaceVerification } from '../../hooks/useFaceVerification';
 
 function PrimaryButton({ children, onClick, disabled, style }) {
   const [hovered, setHovered] = useState(false);
@@ -110,13 +111,26 @@ function CheckRow({ icon, label, statusText, state, extra, last }) {
   );
 }
 
-function CheckScreen({ onBegin, loading, releaseRef }) {
+function CheckScreen({ onBegin, loading, releaseRef, getToken }) {
   const [camState, setCamState] = useState('idle');
   const [micState, setMicState] = useState('idle');
   const [camMsg, setCamMsg] = useState('Not checked yet');
   const [micMsg, setMicMsg] = useState('Not checked yet');
   const [checked, setChecked] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [profileImgUrl, setProfileImgUrl] = useState(null);
+
+  const { faceState, faceMsg, verifyFace, resetFaceCheck } = useFaceVerification();
+
+  useEffect(() => {
+    let active = true;
+    getProfileDetails(getToken)
+      .then((res) => {
+        if (active) setProfileImgUrl(res?.user?.profile_img_url || null);
+      })
+      .catch(() => { });
+    return () => { active = false; };
+  }, [getToken]);
 
   const videoRef = useRef(null);
   const streamRef = useRef(null);
@@ -131,7 +145,7 @@ function CheckScreen({ onBegin, loading, releaseRef }) {
 
     if (videoRef.current) videoRef.current.srcObject = null;
 
-    audioCtxRef.current?.close().catch(() => {});
+    audioCtxRef.current?.close().catch(() => { });
     audioCtxRef.current = null;
     analyserRef.current = null;
   }, []);
@@ -152,6 +166,7 @@ function CheckScreen({ onBegin, loading, releaseRef }) {
 
   const runChecks = useCallback(async () => {
     setFailed(false);
+    resetFaceCheck();
     setCamState('loading'); setCamMsg('Requesting access…');
     setMicState('loading'); setMicMsg('Requesting access…');
 
@@ -179,12 +194,24 @@ function CheckScreen({ onBegin, loading, releaseRef }) {
       audioCtxRef.current = ctx;
       analyserRef.current = analyser;
       setChecked(true);
+
+      // Run face verification once the video element has a frame ready
+      const videoEl = videoRef.current;
+      if (videoEl) {
+        if (videoEl.readyState >= 2) {
+          verifyFace(videoEl, profileImgUrl);
+        } else {
+          videoEl.addEventListener('loadeddata', () => {
+            if (!unmountedRef.current) verifyFace(videoEl, profileImgUrl);
+          }, { once: true });
+        }
+      }
     } catch {
       setCamState('fail'); setCamMsg('Permission denied or device not found');
       setMicState('fail'); setMicMsg('Permission denied or device not found');
       setFailed(true);
     }
-  }, [releaseDevices]);
+  }, [releaseDevices, resetFaceCheck, verifyFace, profileImgUrl]);
 
   return (
     <div style={{ maxWidth: 520, margin: '0 auto', padding: '32px 24px' }}>
@@ -209,13 +236,29 @@ function CheckScreen({ onBegin, loading, releaseRef }) {
       <div style={{ background: 'var(--color-bg-primary)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-lg)', padding: '0 18px', boxShadow: 'var(--shadow-sm)', marginBottom: 24 }}>
         <CheckRow icon="📷" label="Camera" statusText={camMsg} state={camState} />
         <CheckRow icon="🎤" label="Microphone" statusText={micMsg} state={micState}
-          extra={micState === 'pass' ? <MicBars analyserRef={analyserRef} barCount={5} active={true} /> : undefined} last />
+          extra={micState === 'pass' ? <MicBars analyserRef={analyserRef} barCount={5} active={true} /> : undefined} />
+        <CheckRow icon="🪪" label="Face verification" statusText={faceMsg} state={faceState} last />
       </div>
 
       <div style={{ display: 'flex', gap: 12 }}>
         {!checked ? (
           <PrimaryButton onClick={runChecks} style={{ flex: 1 }}>
             {failed ? 'Retry check' : 'Check devices'}
+          </PrimaryButton>
+        ) : faceState !== 'pass' ? (
+          <PrimaryButton
+            onClick={() => verifyFace(videoRef.current, profileImgUrl)}
+            disabled={faceState === 'loading'}
+            style={{ flex: 1 }}
+          >
+            {faceState === 'loading' ? (
+              <>
+                <span style={{ display: 'inline-block', animation: 'spin 0.8s linear infinite', marginRight: 8 }}>↻</span>
+                Verifying face…
+              </>
+            ) : (
+              'Retry face verification'
+            )}
           </PrimaryButton>
         ) : (
           <PrimaryButton onClick={onBegin} disabled={loading} style={{ flex: 1 }}>
@@ -281,7 +324,7 @@ export default function InterviewPreflight({ onBeginRealInterview }) {
   const [screen, setScreen] = useState('check');
   const [starting, setStarting] = useState(false);
   const [warningModal, setWarningModal] = useState(null);
-  
+
 
   // CheckScreen registers its release function here
   const releaseRef = useRef(null);
@@ -303,7 +346,7 @@ export default function InterviewPreflight({ onBeginRealInterview }) {
     // Runs synchronously inside the click, so the browser still allows it.
     // Backup in case fullscreen was dropped after the setup page.
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen?.().catch(() => {});
+      document.documentElement.requestFullscreen?.().catch(() => { });
     }
 
     setStarting(true);
@@ -343,7 +386,7 @@ export default function InterviewPreflight({ onBeginRealInterview }) {
       // Free the preview camera/mic so the session page gets a clean stream
       releaseRef.current?.();
 
-           if (onBeginRealInterview) {
+      if (onBeginRealInterview) {
         onBeginRealInterview(q);
       } else if (interviewType === 'hr') {
         navigate('/interview/hr', { state: { ...location.state, initialQuestion: q, sessionId: q.session_id } });
@@ -370,8 +413,8 @@ export default function InterviewPreflight({ onBeginRealInterview }) {
         title: isAlreadyCompleted
           ? 'Round Already Completed'
           : isLimitReached
-          ? 'Session Limit Reached'
-          : 'Interview Warning',
+            ? 'Session Limit Reached'
+            : 'Interview Warning',
         message: err.message || 'Unable to start interview session.',
         details: data,
       });
@@ -395,7 +438,7 @@ export default function InterviewPreflight({ onBeginRealInterview }) {
 
       <div style={{ background: 'var(--color-bg-primary)', border: '1px solid var(--color-border)', borderRadius: 'var(--radius-xl)', boxShadow: 'var(--shadow-lg)', width: '100%', maxWidth: 600, overflow: 'hidden' }}>
         {screen === 'check' && (
-          <CheckScreen onBegin={handleBegin} loading={starting} releaseRef={releaseRef} />
+          <CheckScreen onBegin={handleBegin} loading={starting} releaseRef={releaseRef} getToken={getToken} />
         )}
         {screen === 'success' && (
           <SuccessScreen
